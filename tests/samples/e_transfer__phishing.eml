@@ -1,0 +1,7 @@
+From: "lnterac e-Transfer" <notify@interac-deposit-secure.example>
+To: info@greenacres.example
+Subject: You have recieved an e-Transfer - action required
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+
+You have recieved $850.00 CAD. To deposit your funds click here within 24 hours or the transfer will be cancelled: http://interac-deposit-secure.example/claim

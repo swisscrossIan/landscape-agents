@@ -5,7 +5,8 @@ AI agents that help run a landscaping business, built on the
 target April 2027. More focused agents (scheduling, follow-ups) are
 added one at a time.
 
-Status: planning. No agent code yet.
+Status: email triage is written and tested on made-up emails. It is not
+yet connected to a real inbox or run against a real model.
 
 ## How it works
 
@@ -31,6 +32,50 @@ website form / email / phone
   (to be chosen, e.g. Render or Railway) and calls OpenAI with an API key.
 - **LMN** (Landscape Management Network, Pro plan) has no open API, so
   records go in and out through **Zapier**.
+
+## Email triage (first build)
+
+Not every email is a lead, so every email is sorted first.
+
+1. **Triage agent** reads one email and reports a category, whether it
+   is urgent, and how confident it is. It has no tools: it cannot send,
+   delete, or click anything.
+2. **Rules in code** turn that into Gmail labels. Low confidence goes to
+   `Agent/Needs review`. An e-transfer notice from an unexpected sender
+   is flagged as possible phishing however confident the agent is.
+3. Later, a specialist agent picks up each category that needs work
+   (leads first).
+
+Categories: lead, existing client, vendor/invoice, job applicant,
+e-transfer notification, spam, other.
+
+Phase 1 only reads and labels. It sends nothing, deletes nothing, and
+moves nothing out of the inbox.
+
+| To change | Edit |
+|---|---|
+| What counts as each category, what is urgent | `instructions/triage.md` |
+| Confidence cut-off, label names, trusted e-transfer senders | `settings/triage.toml` |
+
+### Running it
+
+```bash
+pip install -e ".[dev]"
+```
+
+```bash
+pytest
+```
+
+With `OPENAI_API_KEY` set, sort one saved email or score all the samples:
+
+```bash
+triage tests/samples/lead__snow-quote.eml
+```
+
+```bash
+python evals/run_triage_eval.py
+```
 
 ## Who changes what
 

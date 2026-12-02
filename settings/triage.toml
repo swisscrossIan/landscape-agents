@@ -1,0 +1,21 @@
+# Business settings for email triage. Edit these without touching code.
+
+# Below this confidence (0 to 1), the email goes to "Needs review"
+# and a person decides.
+confidence_threshold = 0.75
+
+# Real e-transfer notifications only come from these sender domains.
+# An "e-transfer" email from anywhere else is flagged as possible phishing.
+etransfer_sender_domains = ["payments.interac.ca"]
+
+# Gmail label applied for each category.
+[labels]
+lead = "Agent/Lead"
+existing_client = "Agent/Client"
+vendor_invoice = "Agent/Vendor"
+job_applicant = "Agent/Applicant"
+e_transfer = "Agent/E-transfer"
+spam = "Agent/Spam"
+other = "Agent/Other"
+needs_review = "Agent/Needs review"
+urgent = "Agent/Urgent"
