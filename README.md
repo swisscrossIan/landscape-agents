@@ -107,6 +107,8 @@ code change and no redeploy.
 
 ## Needed before the first agent runs
 
+Step-by-step instructions for the owner: [docs/owner-setup.md](docs/owner-setup.md).
+
 - An OpenAI API account (platform.openai.com — separate from a ChatGPT
   subscription, billed by usage).
 - A Zapier account connected to LMN.
