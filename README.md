@@ -1,26 +1,28 @@
 # landscape-agents
 
-AI agents that help run a landscaping business, hosted in **OpenAI**.
+AI agents that help run a landscaping business. A small hub program on
+**Google Cloud Run** does the plumbing; **OpenAI** does the thinking.
 First job: **email triage and lead management**, target April 2027.
 More focused agents (scheduling, follow-ups, quoting) are added one at
-a time.
+a time. The longer-term goal is to automate middle-management tasks.
 
 **Status (2026-12-03):** email triage is written and tested on made-up
-emails. It has not been run against a real model or a real inbox. The
-hosting design is being reworked around OpenAI's Agents API (see
-Decisions 1 and Next steps).
+emails. It has not been run against a real model or a real inbox.
+Nothing is connected yet: no Gmail, Google Chat, Zapier or Cloud Run.
 
 ## Decisions
 
 Settled with the developer and the business owner. Do not reopen these
 without asking.
 
-1. **Everything is hosted in OpenAI** (decided 2026-12-03). The owner
-   needs it turnkey and accessible from one place, so agents run on
-   OpenAI's hosted **Agents API** (platform.openai.com → Agents: agent
-   definitions, environments, sessions, vault), not on a separate
-   rented host. This replaces the earlier plan of a small host such as
-   Render or Railway.
+1. **A hub on Google Cloud Run, with the AI in OpenAI** (decided
+   2026-12-03). The hub is one small program that we own. Events come
+   to it (new email, Google Chat replies, later QuickBooks and phone),
+   it applies the rules, holds the credentials, and calls OpenAI for
+   judgement. This replaces a same-day plan to host everything on
+   OpenAI's Agents API, which had no way to start on a new email, no
+   place for fixed rules, and no path for approvals to come back (see
+   What we learned about OpenAI).
 2. **Several focused agents, not one big one.** One agent per kind of
    work. A triage step sorts first; a specialist handles each category
    that needs real work.
@@ -49,6 +51,12 @@ without asking.
 10. **The owner edits business content only**: instruction wording and
     settings. He does not create new agents.
 11. **Keys and passwords never go in this repo.**
+12. **The hub holds the powers.** Agents act only through a short list
+    of allowed actions that the hub offers. An agent that reads outside
+    email gets the fewest: the sorting step has none, and the lead
+    agent starts with "create a draft" only.
+13. **Automatic sending is limited to fixed templates** that an email
+    cannot rewrite. Anything else stays a draft for approval.
 
 ## Where this is heading
 
@@ -68,23 +76,28 @@ Lead handling is more than sorting. It is expected to grow into:
    website form submissions arrive here too
                   |
                   v
-           Triage step  ---- sorts every email
-                  |
-     +------------+-------------+
-     |            |             |
-   lead     existing client   other categories
-     |            |           (label only)
-     v            v
- Lead agent   Client agent  <-- read --  settings sheet
-     |                                   (e.g. "Snow removal: accepting?")
-     +--> Google Chat: alert + draft for approval
-     +--> Zapier webhook --> LMN (contact + ToDo)
+   +------------- HUB (Google Cloud Run) --------------+
+   |  1. asks OpenAI to sort the email (no powers)     |
+   |  2. applies the rules and Gmail labels in code    |
+   |  3. starts an agent only where real work is       |
+   |     needed (leads first)                          |
+   |  4. keeps a record of what was handled            |
+   +---------------------------------------------------+
+        |              |                    |
+        v              v                    v
+   Google Chat    Zapier webhook      settings sheet
+   alerts, drafts,  --> LMN           (read by the hub, e.g.
+   approvals back   (contact + ToDo)  "Snow removal: accepting?")
 ```
 
-The code in this repo was written for the **OpenAI Agents SDK**
-(Python) before Decision 1. The instruction files, settings, rules and
-sample emails carry over; how they are packaged and run on the hosted
-Agents API is the next design task.
+Planned use of OpenAI: the **Decisions API** for sorting (it answers
+fixed questions with probabilities and cannot act), and an agent for
+work that needs writing, such as lead replies and quotes.
+
+The code in this repo was written for the OpenAI Agents SDK (Python)
+before the hub was decided. The instruction files, settings, rules and
+sample emails carry over. The hub itself, and the switch of the sorting
+step to the Decisions API, are not written yet.
 
 ## Email triage (first build)
 
@@ -138,7 +151,7 @@ python evals/run_triage_eval.py
 | Agent wording, rules, qualifying questions | Plain-text files in `instructions/`, one per agent | Business owner |
 | Everyday approvals and instructions | Google Chat space | Business owner |
 | Agent code, tools, integrations | This repo | Developer |
-| API keys and passwords | OpenAI's vault — **never in this repo** | Developer |
+| API keys and passwords | The hub's secret store in Google Cloud — **never in this repo** | Developer |
 
 ## Lead sources
 
@@ -148,22 +161,50 @@ python evals/run_triage_eval.py
 | Website form | Submissions arrive in the same inbox | 1 |
 | Phone | Voicemail transcription or text first; live voice later if wanted | Later |
 
+## What we learned about OpenAI
+
+Read from OpenAI's documentation on 2026-12-03. Nothing here has been
+tried on a real account.
+
+**Decisions API** (generally available, `POST /v1/decisions`):
+
+- Answers fixed questions about text, images or JSON: yes/no with a
+  probability, pick one from a list, or score against levels. Up to
+  400 questions per call.
+- It has no tools and writes no text, so it cannot act on an email and
+  gives no summary.
+- $0.10 per million input tokens, output free: roughly 10,000 typical
+  emails for a dollar.
+
+**Agents API** (OpenAI runs the agent loop; still under a beta header):
+
+- A run starts only from an API call or a cron schedule. There is no
+  "new email" trigger.
+- It reaches outside services through MCP servers, or from a hosted
+  sandbox with network access limited to named hosts. Credentials sit
+  in OpenAI's vault.
+- There is no built-in "ask a human" step, and nowhere to run our own
+  fixed code on a trigger.
+- A helper agent started inside a run inherits the first agent's
+  tools; it cannot be given more.
+- Agents can be saved and updated through the API.
+- Sessions are stored in the United States only, with no
+  zero-retention option. The Decisions API does offer zero retention.
+- The built-in Gmail connector is deprecated for models released after
+  1 September 2026.
+
 ## Open questions
 
-**About OpenAI's Agents API** (a public beta, launched around September
-2026; known so far only from search summaries, not from its docs or
-from use):
+**About the build:**
 
-- How does new mail start an agent run? Scheduled automations appear
-  to exist; the shortest interval is unknown.
-- How does a hosted agent reach Gmail, Google Chat and the Zapier
-  webhook, and can it make outbound web requests at all?
-- Can the part that reads outside email be kept without powers, with
-  labels applied by fixed code? (Decisions 3 and 4 depend on this.)
-- How does an approval given in Google Chat get back to the agent?
-- What does one run cost? Sorting one email should cost very little.
-- Can agent definitions be deployed from this repo, or only edited in
-  the dashboard?
+- Whether the lead agent runs on OpenAI's hosted Agents API or is
+  driven by the hub calling the model directly.
+- How the hub learns of new mail: Gmail's push notifications, or a
+  check every minute or so.
+- What Cloud Run and its database cost at this volume. Expected to be
+  a few dollars a month; not priced.
+- Whether storing email content with OpenAI in the United States is
+  acceptable to the business.
 
 **About the business:**
 
@@ -177,20 +218,22 @@ from use):
 
 ## Next steps
 
-1. Read the Agents API documentation (developers.openai.com) and
-   answer the open questions above.
-2. Write a one-page design for running triage on the hosted Agents API.
-3. Run the triage samples against a real model once the owner's OpenAI
-   account exists (`python evals/run_triage_eval.py`), then against his
-   real example emails.
-4. Revise Part 2 of the owner setup guide if Gmail access works
-   differently under OpenAI hosting.
+1. Hub on Cloud Run with Gmail read and label plus sorting, run on
+   real mail. Label only: nothing sent, deleted or moved.
+2. Google Chat alerts and approvals.
+3. Lead replies as drafts, with fixed templates for throwaway leads.
+4. LMN through Zapier, then quotes.
+5. QuickBooks Online, read-only first.
+6. Management tasks: scheduled summaries and follow-up chasing.
+
+Before step 1 can run on real mail: the owner's OpenAI account and
+Gmail access (see below), and a Google Cloud project for the hub.
 
 ## Needed from the owner
 
 Step-by-step instructions: [docs/owner-setup.md](docs/owner-setup.md).
-Part 1 (OpenAI account) stands. Part 2 (Gmail access) was written for
-the earlier self-hosted plan and may change.
+Both parts apply to the hub plan. The client type in Part 2d (Desktop
+app) may change once the hub's sign-in step is written.
 
 - An OpenAI API account, on the business's own billing.
 - 5–10 real example emails of each category.
